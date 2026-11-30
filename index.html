@@ -82,6 +82,24 @@ textarea.sum{width:100%;min-height:90px;resize:vertical;border:1px solid var(--l
 .seg span{font-size:13px;color:var(--mute);margin-right:4px}
 .seg button{min-height:36px;padding:4px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-size:13px}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.planner{border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-top:18px}
+.planner summary{cursor:pointer;min-height:32px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.planner select,.padd input{min-height:44px;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.padd input{flex:2 1 220px}.padd select{flex:1 1 180px}
+.plist{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:6px}
+.plist li{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:6px}
+.plist select{min-height:36px;font-size:14px;padding:4px 6px;max-width:170px}
+.pt.done{text-decoration:line-through;text-decoration-color:var(--mark);text-decoration-thickness:2px;color:var(--mute)}
+.pst{white-space:nowrap}
+.plist .x,.tdel{border:0;background:none;width:36px;height:36px;color:var(--mute);font-size:18px}
+.tl{background:var(--paper);border-radius:12px;padding:10px 12px}.tl b{font-size:14px}
+.tl ul{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:6px}
+.task{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.task label{display:flex;gap:10px;align-items:center;cursor:pointer;min-height:36px}
+.task input{width:22px;height:22px;accent-color:var(--mark);margin:0}
+.task.done label span{text-decoration:line-through;text-decoration-color:var(--mark);text-decoration-thickness:2px;color:var(--mute)}
+.task.missed label span{color:var(--mute)}
+@media(max-width:600px){.plist li{grid-template-columns:minmax(0,1fr) auto;}.plist select{grid-column:1}.pst{grid-column:2;grid-row:1}}
 .tools{margin-top:22px;background:var(--paper);border-radius:16px;padding:16px;display:grid;gap:12px}
 /* history */
 .day{border-bottom:1px solid var(--line)}
@@ -159,7 +177,7 @@ const RL=['','Zaya hua','Theek','Productive'];
 
 
 const LSC='wake-log-gs-cache',LSP='wake-log-gs-pending';
-let S={days:{}},sheetUrl='';
+let S={days:{},tasks:{}},sheetUrl='';
 const day=dk=>dk?S.days[dk]||null:null;
 function allDays(){return Object.keys(S.days).sort((a,b)=>S.days[b].wake-S.days[a].wake)}
 const ends=d=>d.end||d.wake+DAY;
@@ -171,7 +189,7 @@ const sesFrom=(d,n)=>d.wake+n*H3;
 const sesTo=(d,n)=>Math.min(d.wake+(n+1)*H3,ends(d));
 const sesState=(d,n,now)=>sesFrom(d,n)>=ends(d)?'skip':now<sesFrom(d,n)?'fut':now<sesTo(d,n)?'cur':'past';
 const blank=()=>Array.from({length:N},()=>({sum:'',items:[],r:0}));
-try{const c=JSON.parse(localStorage.getItem(LSC));if(c&&c.days)S=c}catch(e){}
+try{const c=JSON.parse(localStorage.getItem(LSC));if(c&&c.days)S={days:c.days,tasks:c.tasks||{}}}catch(e){}
 
 /* ---------- offline-first storage + sync with the Google Sheet ---------- */
 const status=(t,cls)=>{const p=$('#status');p.textContent=t;p.className='pill '+(cls||'')};
@@ -185,6 +203,24 @@ function cache(){try{localStorage.setItem(LSC,JSON.stringify(S));localStorage.se
 function dayRow(d){return{'ID':d.id,'Date':d.id.slice(0,10),'Jaage':clock(d.wake),'Khatam':clock(ends(d)),'Sessions likhe':fillCount(d)+'/'+N,'Wake ms':String(d.wake),'End ms':d.end?String(d.end):''}}
 function sesRow(d,n){const x=d.s[n]||{};return{'ID':d.id+' S'+(n+1),'Date':d.id.slice(0,10),'Session':n+1,'From':clock(sesFrom(d,n)),'To':clock(sesTo(d,n)),'Kaisa raha':RL[x.r||0]||'','Summary':(x.sum||'').trim(),'Kaam':(x.items||[]).join(', ')}}
 const pendN=()=>Object.keys(pend).length+Object.keys(remQ).length;
+/* ---------- tasks ---------- */
+const TCOLS=['ID','Day','Date','Session #','Session time','Task','Status','Kab','Complete time','Done ms'];
+const tasksOf=(dk,n)=>Object.values(S.tasks).filter(t=>!t.del&&t.dk===dk&&(n==null||t.n===n)).sort((a,b)=>a.at-b.at);
+function tStatus(t){
+  if(t.del)return 'Hata diya';if(t.status==='done')return 'Ho gaya';if(!t.dk)return 'Plan (agla din)';
+  const d=day(t.dk);if(!d)return 'Baaqi';const now=Date.now(),st=sesState(d,t.n,now);
+  return (st==='past'||st==='skip'||now>=ends(d))?'Nahi hua':'Baaqi';
+}
+function taskRow(t){const d=t.dk?day(t.dk):null;return{'ID':t.id,'Day':t.dk||'PLAN','Date':t.dk?t.dk.slice(0,10):'Agla din','Session #':String(t.n+1),'Session time':d&&sesState(d,t.n,0)!=='skip'?clock(sesFrom(d,t.n))+' – '+clock(sesTo(d,t.n)):'','Task':t.title,'Status':tStatus(t),'Kab':t.when==='in'?'Session ke andar':t.when==='after'?'Session ke baad':'','Complete time':t.doneAt?clock(t.doneAt):'','Done ms':t.doneAt?String(t.doneAt):''}}
+const tSig=r=>JSON.stringify(TCOLS.map(c=>String(r[c]??'')));
+/* marks every task whose sheet row is out of date (also catches tasks that became "Nahi hua" when a session ended) */
+function resyncTasks(){let m=false;for(const t of Object.values(S.tasks)){if(tSig(taskRow(t))!==t._s&&!pend['T|'+t.id]){pend['T|'+t.id]=Date.now();m=true}}if(m){cache();showState();clearTimeout(flushT);flushT=setTimeout(flush,800)}}
+function addTask(dk,n,title){const id='t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);S.tasks[id]={id,dk,n,title:title.replace(/\s+/g,' ').trim(),status:'',when:'',doneAt:0,at:Date.now()};resyncTasks();return S.tasks[id]}
+function taskLi(t,d,now){
+  const done=t.status==='done',missed=!done&&tStatus(t)==='Nahi hua';
+  return `<li class="task ${done?'done':''} ${missed?'missed':''}" data-tid="${esc(t.id)}"><label><input type="checkbox" class="tchk" ${done?'checked':''}><span>${esc(t.title)}</span></label>
+    ${done?`<span class="seg tw">${['in','after'].map(w=>`<button data-tw="${w}" aria-pressed="${t.when===w}">${w==='in'?'Session ke andar':'Session ke baad'}</button>`).join('')}</span>`:missed?'<span class="tagd need">Nahi hua</span>':''}</li>`;
+}
 function showState(){
   const n=pendN();
   if(!connected())status(n?'Is device par save · Sheet connect nahi':'Is device par save','');
@@ -205,10 +241,11 @@ async function flush(){
   try{
     const keys=Object.keys(pend);
     if(keys.length){
-      const p={Days:[],Sessions:[]},seen=new Set(),sent={...pend};
-      for(const k of keys){const[dk,n]=k.split('|'),d=day(dk);if(!d)continue;if(!seen.has(dk)){seen.add(dk);p.Days.push(dayRow(d))}if(n!=='d')p.Sessions.push(sesRow(d,+n))}
+      const p={Days:[],Sessions:[],Tasks:[]},seen=new Set(),sent={...pend},sig={};
+      for(const k of keys){if(k.startsWith('T|')){const t=S.tasks[k.slice(2)];if(t){const r=taskRow(t);p.Tasks.push(r);sig[t.id]=tSig(r)}continue}const[dk,n]=k.split('|'),d=day(dk);if(!d)continue;if(!seen.has(dk)){seen.add(dk);p.Days.push(dayRow(d))}if(n!=='d')p.Sessions.push(sesRow(d,+n))}
       await api('save',{p});
       for(const k in sent)if(pend[k]===sent[k])delete pend[k];
+      for(const id in sig)if(S.tasks[id])S.tasks[id]._s=sig[id];
     }
     for(const dk of Object.keys(remQ)){const d=day(dk),v=remQ[dk];if(d){const r=await api('reminders',{id:d.id,wake:d.wake,end:d.end||0,appUrl:location.href.split('#')[0]});if(r.made>0)toast('iPhone reminders lag gaye: har session ke end par alert aayega')}if(remQ[dk]===v)delete remQ[dk]}
     try{localStorage.setItem(LSLAST,String(Date.now()))}catch(e){}
@@ -229,11 +266,14 @@ async function pull(){
     for(const r of res.Days||[]){const w=+r['Wake ms'];if(!r.ID||!w)continue;days[r.ID]={id:r.ID,wake:w,end:+r['End ms']||0,s:blank()}}
     for(const r of res.Sessions||[]){const m=/^(.*) S([1-5])$/.exec(r.ID||'');if(!m||!days[m[1]])continue;days[m[1]].s[+m[2]-1]={sum:r.Summary||'',items:(r.Kaam||'').split(',').map(x=>x.trim()).filter(Boolean),r:Math.max(0,RL.indexOf(r['Kaisa raha']))}}
     for(const dk in S.days){const local=pendN()&&Object.keys(pend).some(k=>k.split('|')[0]===dk);if(local||!days[dk])days[dk]=S.days[dk]}
+    const tasks={};
+    for(const r of res.Tasks||[]){if(!r.ID)continue;const t={id:r.ID,dk:r.Day==='PLAN'?'':r.Day,n:Math.min(N-1,Math.max(0,(+r['Session #']||1)-1)),title:r.Task||'',status:r.Status==='Ho gaya'?'done':'',del:r.Status==='Hata diya',when:r.Kab==='Session ke andar'?'in':r.Kab==='Session ke baad'?'after':'',doneAt:+r['Done ms']||0,at:+(S.tasks[r.ID]?.at)||0};t._s=tSig(r);tasks[t.id]=t}
+    for(const id in S.tasks)if(pend['T|'+id]||!tasks[id])tasks[id]=S.tasks[id];
     const typing=document.activeElement?.matches('textarea,input');
-    S={days};cache();if(!typing)renderAll(true);
+    S={days,tasks};cache();if(!typing)renderAll(true);
     $('#sheetLink').hidden=!sheetUrl.startsWith('https://');$('#sheetLink').href=sheetUrl.startsWith('https://')?sheetUrl:'#';
     try{localStorage.setItem(LSLAST,String(Date.now()))}catch(e){}
-    checkAsk();
+    resyncTasks();checkAsk();
   }catch(e){if(e.code==='pass')toast('Password ghalat hai — Settings mein theek karein')}
   finally{pulling=false}
   showState();
@@ -276,7 +316,7 @@ function closeAsk(){const k=$('#askCard .kin');if(k&&k.value.trim()){const c=k.c
 /* ---------- actions ---------- */
 function startDay(ms){
   let dk=key(new Date(ms)),i=1;while(day(dk))dk=key(new Date(ms))+'-'+(++i);
-  S.days[dk]={id:dk,wake:ms,end:0,s:blank()};mark(dk,null,0);renderAll();syncReminders(S.days[dk]);setTimeout(checkAsk,300);
+  S.days[dk]={id:dk,wake:ms,end:0,s:blank()};for(const t of Object.values(S.tasks))if(!t.dk&&!t.del)t.dk=dk;resyncTasks();mark(dk,null,0);renderAll();syncReminders(S.days[dk]);setTimeout(checkAsk,300);
   toast('Din shuru — pehla session '+clock(ms)+' se '+clock(ms+H3)+' tak');
 }
 function sess(dk,n){const d=day(dk);d.s[n]=d.s[n]||{sum:'',items:[],r:0};return d.s[n]}
@@ -293,6 +333,7 @@ function card(dk,d,n,now){
   const tag=st==='cur'?`<span class="tagd need">Abhi chal raha · ${esc(dur(sesTo(d,n)-now))} baaqi</span>`:st==='fut'?'<span class="tagd">Abhi shuru nahi hua</span>':f?'<span class="tagd">Likh liya</span>':'<span class="tagd need">Summary likhna baaqi</span>';
   return `<div class="card ${st}" data-dk="${esc(dk)}" data-n="${n}">
     <div class="ch"><h3>Session ${n+1}</h3><time>${esc(clock(sesFrom(d,n)))} – ${esc(clock(sesTo(d,n)))}</time>${tag}</div>
+    ${(()=>{const L=tasksOf(dk,n);return L.length?`<div class="tl"><b>Planned tasks</b><ul>${L.map(t=>taskLi(t,d,now)).join('')}</ul></div>`:''})()}
     <textarea class="sum" placeholder="In 3 ghanton mein kya kiya? Mukhtasar summary likhein…" aria-label="Session ${n+1} summary">${esc(x.sum||'')}</textarea>
     <div class="items">${(x.items||[]).map((it,i)=>`<span class="chip">${esc(it)}<button class="x" data-i="${i}" aria-label="Hatao">×</button></span>`).join('')}</div>
     <input type="text" class="kin" placeholder="Kaam ka naam likh kar Enter dabayein (jaise: Amazon listings, gym, family time)" aria-label="Kaam add karein">
@@ -305,6 +346,20 @@ function bandHTML(d,now){
     blocks.push(`<div class="blk ${st} ${filled(d.s?.[n])?'done':''}"><div class="fill" style="width:${st==='past'?100:w}%"></div><b>S${n+1}</b><span>${esc(clock(sesFrom(d,n)))}</span></div>`)}
   return `<div class="band"><div class="blocks" style="grid-template-columns:repeat(${blocks.length},minmax(0,1fr))">${blocks.join('')}</div>${now<ends(d)?`<div class="now" style="left:calc(${pos*100}% - 1px)"></div>`:''}</div>
   <div class="ticks"><span>Jaage: ${esc(clock(d.wake))}</span><span>Khatam: ${esc(clock(ends(d)))}</span></div>`;
+}
+
+/* ---------- task planner ---------- */
+function plannerHTML(dk,d){
+  const L=Object.values(S.tasks).filter(t=>!t.del&&t.dk===dk).sort((a,b)=>a.n-b.n||a.at-b.at);
+  const sesLabel=n=>'Session '+(n+1)+(d&&sesState(d,n,0)!=='skip'?' ('+clock(sesFrom(d,n))+' – '+clock(sesTo(d,n))+')':' ('+(n*3)+'–'+(n*3+3)+' ghante baad)');
+  const opts=sel=>[...Array(N).keys()].filter(n=>!d||sesState(d,n,0)!=='skip').map(n=>`<option value="${n}" ${n===sel?'selected':''}>${esc(sesLabel(n))}</option>`).join('');
+  const now=Date.now(),cur=d?Math.min(N-1,Math.max(0,Math.floor((now-d.wake)/H3))):0;
+  const doneN=L.filter(t=>t.status==='done').length;
+  return `<details class="planner" ${L.length&&d?'':'open'} data-dk="${esc(dk)}"><summary><b>${dk?'Aaj ke tasks':'Agle din ke tasks plan karein'}</b> <span class="hint">${L.length?doneN+'/'+L.length+' ho gaye':'abhi koi task nahi'}</span></summary>
+    <p class="hint">${dk?'Task likhein aur chunein kis session mein karna hai. Session ke card mein tick karte hi app poochegi ke andar hua ya baad mein.':'Raat ko ya jaagne se pehle kal ke tasks likh lein. "Main jaag gaya" dabate hi yeh aaj ke din mein aa jayenge aur har session ka time lag jayega.'}</p>
+    <div class="row padd"><input type="text" class="tin" placeholder="Task (jaise: 20 listings update karni hain)" aria-label="Naya task"><select class="tses" aria-label="Session">${opts(cur)}</select><button class="btn pri tadd">Add</button></div>
+    ${L.length?`<ul class="plist">${L.map(t=>`<li data-tid="${esc(t.id)}"><span class="pt ${t.status==='done'?'done':''}">${esc(t.title)}</span><select class="tmove" aria-label="Session badlein">${opts(t.n)}</select><span class="hint pst">${esc(tStatus(t))}</span><button class="x tdel" aria-label="Task hatao">×</button></li>`).join('')}</ul>`:''}
+  </details>`;
 }
 
 /* ---------- today ---------- */
@@ -329,12 +384,14 @@ function renderToday(fromRemote){
       <button class="btn red big" id="wakeNow">Main jaag gaya</button>
       <div class="row"><span class="hint">Pehle jaag gaye the? Waqt likhein:</span><input type="time" id="wakeAt" value="${pad(tnow.getHours())}:${pad(tnow.getMinutes())}" aria-label="Jaagne ka waqt"><button class="btn" id="wakeSet">Is waqt se shuru karein</button></div>
     </div>
+    ${plannerHTML('',null)}
     ${last?`<div class="alert">Pichla din (${esc(longD(dk))}): ${fillCount(last)}/${N} sessions likhe gaye.${gap?` <a href="#history" data-open="${esc(dk)}">Baaqi ${gap} abhi bhar dein</a>`:''}</div>`:''}`;
     return;
   }
   const n=Math.min(N-1,Math.floor((now-d.wake)/H3));
   v.innerHTML=`<div class="headline"><h2>Session ${n+1} chal raha hai</h2><span class="hint">${esc(dur(sesTo(d,n)-now))} baaqi · din khatam hone mein ${esc(dur(ends(d)-now))}</span></div>
     <div id="live">${liveHTML(d,now)}</div>
+    ${plannerHTML(dk,d)}
     <div class="cards">${[...Array(N).keys()].map(i=>card(dk,d,i,now)).join('')}</div>
     <div class="tools">
       <div class="row"><span class="hint">Jaagne ka waqt ghalat hai?</span><input type="time" id="fixWake" value="${pad(new Date(d.wake).getHours())}:${pad(new Date(d.wake).getMinutes())}" aria-label="Jaagne ka sahi waqt"><button class="btn" id="fixSet">Theek karein</button></div>
@@ -367,8 +424,19 @@ document.addEventListener('input',e=>{
   const c=t.closest('.card'),dk=c.dataset.dk,n=+c.dataset.n;sess(dk,n).sum=t.value;mark(dk,n,1500);updLive(c);
 });
 function addItem(c,v){const dk=c.dataset.dk,n=+c.dataset.n,x=sess(dk,n);x.items=[...(x.items||[]),v.replace(/,/g,' /')];mark(dk,n);return x}
+function rerenderTasksUI(){const op=document.querySelector('#v-today details.planner')?.open;const typing=document.activeElement?.matches('textarea.sum');if(typing){document.querySelectorAll('.card').forEach(c=>{if(!c.contains(document.activeElement))rerenderCard(c)})}else renderToday();const pl=document.querySelector('#v-today details.planner');if(pl&&op!=null)pl.open=op;renderHistory();if(asking){const a=asking;const d=day(a.dk);$('#askCard').innerHTML=card(a.dk,d,a.n,Date.now())}}
+function doAddTask(pl){const inp=pl.querySelector('.tin'),v=inp.value.trim();if(!v)return;addTask(pl.dataset.dk,+pl.querySelector('.tses').value,v);inp.value='';rerenderTasksUI();const np=document.querySelector('#v-today details.planner');if(np){np.open=true;np.querySelector('.tin').focus()}}
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.matches('.tchk')){const id=t.closest('[data-tid]').dataset.tid,k=S.tasks[id];if(!k)return;
+    if(t.checked){k.status='done';k.doneAt=Date.now();const d=day(k.dk);k.when=d&&k.doneAt<=sesTo(d,k.n)?'in':'after';toast(k.when==='in'?'Task session ke andar complete — ghalat ho to "Session ke baad" chun lein':'Task session ke baad complete hua — ghalat ho to "Session ke andar" chun lein')}
+    else{k.status='';k.when='';k.doneAt=0}
+    resyncTasks();rerenderTasksUI();return}
+  if(t.matches('.tmove')){const k=S.tasks[t.closest('[data-tid]').dataset.tid];if(!k)return;k.n=+t.value;resyncTasks();rerenderTasksUI();return}
+});
 document.addEventListener('keydown',e=>{
-  const t=e.target;if(!t.matches('input.kin')||e.key!=='Enter')return;
+  const t=e.target;
+  if(t.matches('input.tin')&&e.key==='Enter'){e.preventDefault();doAddTask(t.closest('.planner'));return}if(!t.matches('input.kin')||e.key!=='Enter')return;
   e.preventDefault();const v=t.value.trim();if(!v)return;
   const c=t.closest('.card');addItem(c,v);t.value='';rerenderCard(c).querySelector('.kin').focus();updLive();
 });
@@ -383,14 +451,17 @@ document.addEventListener('click',async e=>{
   const c=b.closest('.card');
   if(c&&b.classList.contains('x')){const dk=c.dataset.dk,n=+c.dataset.n,x=sess(dk,n),i=+b.dataset.i,[g]=x.items.splice(i,1);mark(dk,n);rerenderCard(c);updLive();toast('"'+g+'" hata diya',()=>{x.items.splice(i,0,g);mark(dk,n);renderAll()});return}
   if(c&&b.dataset.r){const dk=c.dataset.dk,n=+c.dataset.n,x=sess(dk,n),r=+b.dataset.r;x.r=x.r===r?0:r;mark(dk,n,300);for(const y of b.parentNode.querySelectorAll('button'))y.setAttribute('aria-pressed',+y.dataset.r===x.r);return}
+  if(b.classList.contains('tadd')){doAddTask(b.closest('.planner'));return}
+  if(b.classList.contains('tdel')){const k=S.tasks[b.closest('[data-tid]').dataset.tid];if(!k)return;k.del=true;resyncTasks();rerenderTasksUI();toast('"'+k.title+'" hata diya',()=>{k.del=false;resyncTasks();rerenderTasksUI()});return}
+  if(b.dataset.tw){const k=S.tasks[b.closest('[data-tid]').dataset.tid];if(!k)return;k.when=b.dataset.tw;resyncTasks();for(const y of b.parentNode.querySelectorAll('button'))y.setAttribute('aria-pressed',y.dataset.tw===k.when);return}
   if(b.id==='cfgSave'){const u=$('#cfgUrl').value.trim(),p=$('#cfgPass').value;if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)){toast('URL sahi nahi — "https://script.google.com/macros/s/…/exec" jaisa hona chahiye');return}if(p.length<6){toast('Password kam se kam 6 huroof ka rakhein');return}if(!navigator.onLine){toast('Connect karne ke liye ek dafa internet chahiye');return}const old=cfg;cfg={url:u,pass:p};status('Connect ho raha hai…');try{await api('ping');localStorage.setItem(LSCFG,JSON.stringify(cfg));$('#cfgPass').value='';toast('Sheet connect ho gayi');for(const dk in S.days){pend[dk+'|d']=Date.now();for(let i=0;i<N;i++)if(filled(S.days[dk].s[i]))pend[dk+'|'+i]=Date.now()}cache();await pull()}catch(e){cfg=old;toast(e.code==='pass'?'Password match nahi hua — wahi password daalein jo pehle device par diya tha':'Connect nahi hua — URL aur deploy settings (Who has access: Anyone) check karein');showState()}return}
   if(b.id==='syncNow'){if(!connected()){toast('Pehle URL aur password daal kar connect karein');return}if(!navigator.onLine){toast('Abhi internet nahi hai — aate hi khud sync ho jayega');return}await pull();toast(pendN()?'Kuch cheezein abhi sync nahi huin — thori der mein dobara koshish hogi':'Sab sync ho gaya');return}
   if(b.id==='askDone'){const a=asking;if(a&&!filled(day(a.dk)?.s[a.n])&&!$('#askCard .kin').value.trim()){toast('Kuch to likh dein — ya "Baad mein" dabayein');return}closeAsk();toast('Session save ho gaya');return}
   if(b.id==='askLater'){if(asking)snooze(asking.dk+'|'+asking.n);closeAsk();return}
   if(b.id==='wakeNow'){startDay(Date.now());return}
   if(b.id==='wakeSet'){const v=$('#wakeAt').value;if(!v)return;const[h,m]=v.split(':').map(Number);const d=new Date();d.setHours(h,m,0,0);if(d.getTime()>Date.now())d.setDate(d.getDate()-1);if(Date.now()-d.getTime()>=DAY){toast('Is waqt se 15 ghante guzar chuke hain — "Main jaag gaya" dabayein');return}startDay(d.getTime());return}
-  if(b.id==='fixSet'){const dk=curKey(),d=day(dk),v=$('#fixWake').value;if(!d||!v)return;const[h,m]=v.split(':').map(Number);const w=new Date(d.wake);w.setHours(h,m,0,0);if(w.getTime()>Date.now())w.setDate(w.getDate()-1);if(Date.now()-w.getTime()>=DAY){toast('Is waqt se 15 ghante guzar chuke hain');return}d.wake=w.getTime();mark(dk,null,0);for(let i=0;i<N;i++)if(filled(d.s[i]))mark(dk,i,0);renderAll();toast('Jaagne ka waqt '+clock(d.wake)+' kar diya');syncReminders(d);return}
-  if(b.id==='endDay'){if(!confirmEnd){confirmEnd=true;renderToday();setTimeout(()=>{if(confirmEnd){confirmEnd=false;renderToday()}},5000);return}confirmEnd=false;const dk=curKey(),d=day(dk);if(!d)return;d.end=Math.max(Date.now(),d.wake+60000);mark(dk,null,0);for(let i=0;i<N;i++)if(filled(d.s[i]))mark(dk,i,0);renderAll();syncReminders(d);toast('Din khatam — agla din tab shuru hoga jab aap jaag kar button dabayenge',()=>{d.end=0;mark(dk,null,0);renderAll();syncReminders(d)});return}
+  if(b.id==='fixSet'){const dk=curKey(),d=day(dk),v=$('#fixWake').value;if(!d||!v)return;const[h,m]=v.split(':').map(Number);const w=new Date(d.wake);w.setHours(h,m,0,0);if(w.getTime()>Date.now())w.setDate(w.getDate()-1);if(Date.now()-w.getTime()>=DAY){toast('Is waqt se 15 ghante guzar chuke hain');return}d.wake=w.getTime();mark(dk,null,0);for(let i=0;i<N;i++)if(filled(d.s[i]))mark(dk,i,0);renderAll();toast('Jaagne ka waqt '+clock(d.wake)+' kar diya');syncReminders(d);resyncTasks();return}
+  if(b.id==='endDay'){if(!confirmEnd){confirmEnd=true;renderToday();setTimeout(()=>{if(confirmEnd){confirmEnd=false;renderToday()}},5000);return}confirmEnd=false;const dk=curKey(),d=day(dk);if(!d)return;d.end=Math.max(Date.now(),d.wake+60000);mark(dk,null,0);for(let i=0;i<N;i++)if(filled(d.s[i]))mark(dk,i,0);renderAll();syncReminders(d);resyncTasks();toast('Din khatam — agla din tab shuru hoga jab aap jaag kar button dabayenge',()=>{d.end=0;mark(dk,null,0);renderAll();syncReminders(d)});return}
   if(b.dataset.day){openDay=openDay===b.dataset.day?null:b.dataset.day;renderHistory();return}
   if(b.dataset.open){e.preventDefault();openDay=b.dataset.open;show('history');renderHistory();return}
 });
@@ -398,7 +469,7 @@ document.addEventListener('click',async e=>{
 let lastActive=!!active();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkAsk();if(!document.activeElement?.matches('textarea,input'))pull()}else flush()});
 setInterval(()=>{
-  checkAsk();
+  checkAsk();resyncTasks();
   const a=!!active();
   if(a!==lastActive){lastActive=a;renderAll();return}
   if(document.activeElement?.matches('textarea,input'))return;
@@ -406,7 +477,7 @@ setInterval(()=>{
 },60000);
 addEventListener('pagehide',()=>{cache()});
 
-show('today');renderAll();showState();checkAsk();pull();
+show('today');renderAll();showState();checkAsk();resyncTasks();pull();
 if(!connected())setTimeout(()=>toast('Data is device par save ho raha hai — Sheet se sync ke liye "Sync / Settings" kholein'),1500);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
